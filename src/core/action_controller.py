@@ -4,14 +4,12 @@ import time
 
 class ActionController:
     """
-    Maps stable gestures to application actions.
+    Converts basic and complex gesture transitions into action events.
 
-    Actions are triggered only when the recognized gesture changes.
-    A cooldown provides additional protection against accidental
-    repeated triggers.
+    Both gesture systems share one cooldown manager.
     """
 
-    ACTION_MAP = {
+    BASIC_ACTION_MAP = {
         "OPEN_PALM": "open_palm",
         "FIST": "fist",
         "THUMBS_UP": "thumbs_up",
@@ -19,35 +17,22 @@ class ActionController:
         "POINTING": "pointing",
     }
 
+    COMPLEX_ACTION_MAP = {
+        "BOTH_HANDS_RAISED": "both_hands_raised",
+        "COVERING_NOSE": "covering_nose",
+        "JOINED_HANDS": "joined_hands",
+        "FINGER_NEAR_MOUTH": "finger_near_mouth",
+        "TONGUE_OUT": "tongue_out",
+    }
+
     def __init__(self, cooldown_seconds: float = 0.8):
         self.cooldown_seconds = cooldown_seconds
         self.last_triggered = {}
 
-    def process(self, gesture_state: dict):
-        """
-        Process gesture state and return an action event.
-
-        Returns:
-            dict: Action event if triggered.
-            None: If no action should be triggered.
-        """
-
-        if not gesture_state:
-            return None
-
-        # Only trigger on gesture transitions.
-        if not gesture_state.get("changed", False):
-            return None
-
-        gesture = gesture_state.get("gesture")
-
-        # Ignore unrecognized or unsupported gestures.
-        if gesture not in self.ACTION_MAP:
-            return None
+    def _create_event(self, gesture: str, action: str):
+        """Create an action event if its cooldown has expired."""
 
         current_time = time.monotonic()
-
-        # Check cooldown for this specific gesture.
         last_time = self.last_triggered.get(gesture)
 
         if (
@@ -58,14 +43,63 @@ class ActionController:
 
         self.last_triggered[gesture] = current_time
 
-        action = self.ACTION_MAP[gesture]
-
         return {
             "gesture": gesture,
             "action": action,
             "triggered_at": current_time,
         }
 
+    def process(self, gesture_state: dict):
+        """
+        Process basic gesture state.
+
+        Preserves the original V1 interface.
+        """
+
+        if not gesture_state:
+            return None
+
+        if not gesture_state.get("changed", False):
+            return None
+
+        gesture = gesture_state.get("gesture")
+
+        action = self.BASIC_ACTION_MAP.get(gesture)
+
+        if action is None:
+            return None
+
+        return self._create_event(gesture, action)
+
+    def process_complex(self, complex_gesture_state: dict):
+        """
+        Process complex gesture transitions.
+
+        Returns a list because multiple complex gestures
+        may activate during the same frame.
+        """
+
+        if not complex_gesture_state:
+            return []
+
+        triggered = complex_gesture_state.get("triggered", [])
+
+        events = []
+
+        for gesture in triggered:
+            action = self.COMPLEX_ACTION_MAP.get(gesture)
+
+            if action is None:
+                continue
+
+            event = self._create_event(gesture, action)
+
+            if event is not None:
+                events.append(event)
+
+        return events
+
     def reset(self):
-        """Reset action cooldown history."""
+        """Reset all gesture cooldown history."""
+
         self.last_triggered.clear()

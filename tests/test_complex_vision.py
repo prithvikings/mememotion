@@ -84,11 +84,14 @@ def main():
             poses = pose_result.pose_landmarks
             faces = face_result.face_landmarks
 
+            face_blendshapes = face_result.face_blendshapes
+
             # Process complex gestures.
             gesture_state = gesture_engine.process(
                 hands,
                 poses,
                 faces,
+                face_blendshapes,     
             )
 
             active = gesture_state["active"]
@@ -129,6 +132,8 @@ def main():
                 ("BOTH_HANDS_RAISED", "Both Hands Raised"),
                 ("JOINED_HANDS", "Joined Hands"),
                 ("COVERING_NOSE", "Covering Nose"),
+                ("FINGER_NEAR_MOUTH", "Finger Near Mouth"),
+                ("TONGUE_OUT", "Tongue Out"),
             ]
 
             for index, (key, label) in enumerate(
