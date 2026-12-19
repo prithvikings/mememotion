@@ -11,6 +11,10 @@ from src.gestures.gesture_engine import GestureEngine
 from src.gestures.gesture_rules import get_finger_states
 
 from src.core.action_controller import ActionController
+from src.core.effect_manager import EffectManager
+
+
+WINDOW_NAME = "MemeMotion | Automatic Mode"
 
 
 def main():
@@ -22,6 +26,7 @@ def main():
     hand_detector = None
 
     try:
+        # Initialize application components.
         hand_detector = HandDetector(num_hands=2)
 
         vision_manager = VisionManager()
@@ -35,21 +40,56 @@ def main():
             cooldown_seconds=0.8,
         )
 
-        print("[INFO] MemeMotion started.")
+        effect_manager = EffectManager()
+
+        # Initialize fullscreen OpenCV window.
+        cv2.namedWindow(
+            WINDOW_NAME,
+            cv2.WINDOW_NORMAL,
+        )
+
+        cv2.setWindowProperty(
+            WINDOW_NAME,
+            cv2.WND_PROP_FULLSCREEN,
+            cv2.WINDOW_FULLSCREEN,
+        )
+
+        print("=" * 45)
+        print("          MEMEMOTION STARTED")
+        print("=" * 45)
+
         print("[INFO] Automatic gesture mode enabled.")
-        print("[INFO] Show your hand to trigger actions.")
-        print("[INFO] Press Q to exit.")
+        print("[INFO] Fullscreen mode enabled.")
+        print("[INFO] Hand tracking initialized.")
+        print("[INFO] Gesture recognition initialized.")
+        print("[INFO] Action controller initialized.")
+        print("[INFO] Effects engine initialized.")
+
+        print("\n[INFO] Supported gestures:")
+        print("       1. Open Palm")
+        print("       2. Fist")
+        print("       3. Thumbs Up")
+        print("       4. Victory")
+        print("       5. Pointing")
+
+        print("\n[INFO] Press Q to exit.")
+        print("=" * 45)
 
         start_time = time.monotonic()
 
-        last_action_text = "None"
+        last_action_text = "Waiting"
         last_action_time = 0.0
 
         while True:
+
+            # ----------------------------------
+            # 1. Capture webcam frame
+            # ----------------------------------
+
             success, frame = camera.get_frame()
 
             if not success:
-                print("[ERROR] Failed to capture frame.")
+                print("[ERROR] Failed to capture webcam frame.")
                 break
 
             # Mirror webcam frame.
@@ -59,27 +99,38 @@ def main():
                 (time.monotonic() - start_time) * 1000
             )
 
-            # Detect hand landmarks.
+            # ----------------------------------
+            # 2. Detect hand landmarks
+            # ----------------------------------
+
             detection_result = hand_detector.detect(
                 frame,
                 timestamp_ms,
             )
 
-            # Draw landmarks.
             frame = vision_manager.draw_hand_landmarks(
                 frame,
                 detection_result,
             )
 
-            hand_count = len(detection_result.hand_landmarks)
+            hand_count = len(
+                detection_result.hand_landmarks
+            )
 
             finger_debug = "No hand detected"
 
-            # Process the first detected hand.
+            # ----------------------------------
+            # 3. Recognize gestures
+            # ----------------------------------
+
             if hand_count > 0:
+
+                # Use the first detected hand.
                 landmarks = detection_result.hand_landmarks[0]
 
-                finger_states = get_finger_states(landmarks)
+                finger_states = get_finger_states(
+                    landmarks
+                )
 
                 gesture_state = gesture_engine.process(
                     landmarks
@@ -93,12 +144,20 @@ def main():
             else:
                 gesture_state = gesture_engine.process(None)
 
-            # Convert stable gesture transitions into actions.
+            gesture_name = (
+                gesture_state["gesture"] or "NO GESTURE"
+            )
+
+            # ----------------------------------
+            # 4. Convert gestures into actions
+            # ----------------------------------
+
             action_event = action_controller.process(
                 gesture_state
             )
 
             if action_event is not None:
+
                 last_action_text = action_event["action"]
                 last_action_time = time.monotonic()
 
@@ -107,11 +166,16 @@ def main():
                     f"-> {action_event['action']}"
                 )
 
-            gesture_name = (
-                gesture_state["gesture"] or "NO GESTURE"
-            )
+                # ----------------------------------
+                # 5. Trigger visual effect
+                # ----------------------------------
 
-            # Display hand count.
+                effect_manager.trigger(action_event)
+
+            # ----------------------------------
+            # 6. Display application information
+            # ----------------------------------
+
             cv2.putText(
                 frame,
                 f"Hands detected: {hand_count}",
@@ -122,7 +186,6 @@ def main():
                 2,
             )
 
-            # Display recognized gesture.
             cv2.putText(
                 frame,
                 f"Gesture: {gesture_name}",
@@ -133,7 +196,6 @@ def main():
                 2,
             )
 
-            # Display finger states.
             cv2.putText(
                 frame,
                 f"Fingers: {finger_debug}",
@@ -144,7 +206,7 @@ def main():
                 2,
             )
 
-            # Display the most recently triggered action.
+            # Display most recent action.
             if time.monotonic() - last_action_time < 2.0:
                 action_text = f"Action: {last_action_text}"
             else:
@@ -160,22 +222,36 @@ def main():
                 2,
             )
 
-            cv2.imshow(
-                "MemeMotion | Automatic Mode",
-                frame,
-            )
+            # ----------------------------------
+            # 7. Render active meme effects
+            # ----------------------------------
 
+            frame = effect_manager.render(frame)
+
+            # ----------------------------------
+            # 8. Display final webcam frame
+            # ----------------------------------
+
+            cv2.imshow(WINDOW_NAME, frame)
+
+            # Exit on Q.
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 
     except KeyboardInterrupt:
         print("\n[INFO] Application interrupted.")
 
+    except Exception as error:
+        print(f"\n[ERROR] Application failed: {error}")
+        raise
+
     finally:
         if hand_detector is not None:
             hand_detector.close()
 
         camera.stop()
+
+        print("[INFO] MemeMotion shut down successfully.")
 
 
 if __name__ == "__main__":
