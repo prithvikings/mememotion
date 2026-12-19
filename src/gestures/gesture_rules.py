@@ -48,17 +48,18 @@ def is_finger_extended(landmarks, tip_index, pip_index) -> bool:
     return tip_distance > pip_distance * 1.15
 
 
+
 def is_thumb_extended(landmarks) -> bool:
     """Determine whether the thumb is extended away from the palm."""
 
     thumb_tip = landmarks[THUMB_TIP]
-    thumb_mcp = landmarks[THUMB_MCP]
+    thumb_ip = landmarks[THUMB_IP]
     index_mcp = landmarks[INDEX_MCP]
 
     tip_distance = distance(thumb_tip, index_mcp)
-    base_distance = distance(thumb_mcp, index_mcp)
+    base_distance = distance(thumb_ip, index_mcp)
 
-    return tip_distance > base_distance * 1.35
+    return tip_distance > base_distance * 1.10
 
 
 def get_finger_states(landmarks) -> dict:
